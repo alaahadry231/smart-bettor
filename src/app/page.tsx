@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { 
   RotateCcw, Trash2, Activity, Crown,
-  Target, BarChart3, Upload,
+  Target, BarChart3, Upload, Download,
   ShieldAlert, Database, Cpu, Radio, Gauge, Scale, TrendingUp, Flame, ShieldCheck, Shield
 } from 'lucide-react';
 
@@ -158,6 +158,23 @@ export default function HomePage() {
     finally { setSubmitting(false); }
   }, [submitting, fetchResults]);
 
+  // 👇 دالة تصدير CSV
+  const exportCSV = () => {
+    if (results.length === 0) {
+      alert('لا توجد نتائج لتصديرها');
+      return;
+    }
+    const header = 'id,symbol_id,created_at\n';
+    const rows = results.map(r => `${r.id},${r.symbol_id},${r.created_at}`).join('\n');
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `smart-bettor-results-${Date.now()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#050508]">
@@ -261,7 +278,13 @@ export default function HomePage() {
                 <div className="flex gap-2">
                   <button onClick={handleUndo} disabled={submitting || results.length === 0} className="p-2.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.05] transition-all disabled:opacity-30 text-slate-400 hover:text-white"><RotateCcw className="w-5 h-5" /></button>
                   <button onClick={handleClearAll} disabled={submitting || results.length === 0} className="p-2.5 rounded-lg bg-rose-500/5 hover:bg-rose-500/10 border border-rose-500/10 transition-all disabled:opacity-30 text-rose-400"><Trash2 className="w-5 h-5" /></button>
-                  <label className="p-2.5 rounded-lg bg-cyan-500/5 hover:bg-cyan-500/10 border border-cyan-500/10 transition-all cursor-pointer text-cyan-400">
+                  
+                  {/* 👇 زر تصدير CSV الجديد */}
+                  <button onClick={exportCSV} disabled={results.length === 0} className="p-2.5 rounded-lg bg-emerald-500/5 hover:bg-emerald-500/10 border border-emerald-500/10 transition-all disabled:opacity-30 text-emerald-400" title="تصدير النتائج">
+                    <Download className="w-5 h-5" />
+                  </button>
+
+                  <label className="p-2.5 rounded-lg bg-cyan-500/5 hover:bg-cyan-500/10 border border-cyan-500/10 transition-all cursor-pointer text-cyan-400" title="استيراد النتائج">
                     <Upload className="w-5 h-5" />
                     <input type="file" accept=".csv" className="hidden" onChange={async (e) => {
                       const file = e.target.files?.[0];
@@ -565,7 +588,7 @@ function analyzeConditionalProbability(results: ResultRow[]): {
       (deviationScore * 0.20) + 
       (theoreticalPct * 0.25);
 
-    // 👇 تعديلات الحيوانات (بدون غياب - تعتمد على الانحراف عن التوزيع المتوقع)
+    // 👇 تعديلات الحيوانات (بدون غياب)
     if (sym.type === 'animal') {
       const expectedCount = (THEORETICAL_WEIGHTS[sym.id] / 100) * results.length;
       const actualCountAll = results.filter(r => r.symbol_id === sym.id).length;
@@ -577,15 +600,13 @@ function analyzeConditionalProbability(results: ResultRow[]): {
       if (deviationRatio > 0.5) totalScore *= 0.8;
     }
 
-    // 👇 تعديلات الخضار (أخف - عشان ما نخرب اللي شغال)
+    // 👇 تعديلات الخضار (أخف)
     if (sym.type === 'vegetable') {
       const expectedCount = (THEORETICAL_WEIGHTS[sym.id] / 100) * results.length;
       const actualCountAll = results.filter(r => r.symbol_id === sym.id).length;
       const deviationRatio = (actualCountAll - expectedCount) / Math.max(expectedCount, 1);
 
-      // دفعة خفيفة إذا ظهر أقل من المتوقع
       if (deviationRatio < -0.2) totalScore += 10;
-      // تخفيض خفيف إذا ظهر أكثر من المتوقع بكثير
       if (deviationRatio > 0.5) totalScore *= 0.9;
     }
 
@@ -620,7 +641,7 @@ function analyzeConditionalProbability(results: ResultRow[]): {
 }
 
 // ==========================================
-// مكون التوقعات (Conditional V8.2) - 3+2 + Momentum + Confidence
+// مكون التوقعات (Conditional V8.2)
 // ==========================================
 function StatisticalPredictor({ 
   results, 
