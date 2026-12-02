@@ -185,7 +185,7 @@ export default function HomePage() {
             </div>
             <div>
               <h1 className="text-sm font-bold text-white tracking-wide">الراهن الذكي</h1>
-              <p className="text-[9px] text-violet-400/80 font-mono tracking-widest uppercase">Conditional Engine V8.0</p>
+              <p className="text-[9px] text-violet-400/80 font-mono tracking-widest uppercase">Conditional Engine V8.1</p>
             </div>
           </div>
           
@@ -229,7 +229,7 @@ export default function HomePage() {
                     <Scale className="w-5 h-5 text-amber-400" />
                     <span className="text-sm font-semibold text-white tracking-wide">محرك الاحتمال الشرطي</span>
                   </div>
-                  <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">V8.0</span>
+                  <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">V8.1</span>
                 </div>
                 <StatisticalPredictor 
                   results={results} 
@@ -363,7 +363,7 @@ export default function HomePage() {
       <footer className="max-w-[1600px] mx-auto px-4 md:px-8 py-6 border-t border-white/[0.04] mt-6">
         <div className="flex items-center justify-between text-[10px] text-slate-600 font-mono tracking-widest uppercase">
           <span>Smart Bettor Intelligence</span>
-          <span className="flex items-center gap-2"><Cpu className="w-3 h-3" /> Engine V8.0 · Momentum + Fixes</span>
+          <span className="flex items-center gap-2"><Cpu className="w-3 h-3" /> Engine V8.1 · Balance</span>
         </div>
       </footer>
     </main>
@@ -462,7 +462,7 @@ function GapDisplay({ results }: { results: ResultRow[] }) {
 }
 
 // ==========================================
-// المحرك الإحصائي (Conditional V8) - Fixes + Momentum + Scarcity
+// المحرك الإحصائي (Conditional V8.1) - Balance (No Gap for Animals)
 // ==========================================
 
 interface ConditionalData {
@@ -489,7 +489,7 @@ function getRecentMomentum(results: ResultRow[]): { meatMomentum: number; vegMom
   };
 }
 
-// 👇 إصلاح الاحتمال الشرطي: نحسب بس آخر 3 ظهورات بعد غياب مشابه (بدون تكرار)
+// الاحتمال الشرطي (بدون double counting)
 function getConditionalProbabilities(results: ResultRow[]): Record<string, number> {
   const probabilities: Record<string, number> = {};
   
@@ -500,13 +500,11 @@ function getConditionalProbabilities(results: ResultRow[]): Record<string, numbe
       currentGap++;
     }
 
-    // نجمع كل الحالات اللي صار فيها غياب مشابه
     const matches: { index: number; appeared: boolean }[] = [];
     
     for (let i = 0; i < results.length; i++) {
       if (results[i].symbol_id !== s.id) continue;
       
-      // نحسب الغياب قبل هالظهور
       let gapBefore = 0;
       for (let j = i - 1; j >= 0; j--) {
         if (results[j].symbol_id === s.id) break;
@@ -519,7 +517,6 @@ function getConditionalProbabilities(results: ResultRow[]): Record<string, numbe
     }
 
     if (matches.length >= 3) {
-      // ناخد آخر 3 ظهورات بس (لتجنب double counting)
       const recentMatches = matches.slice(-3);
       probabilities[s.id] = (recentMatches.length / 3) * 100;
     } else {
@@ -570,40 +567,26 @@ function analyzeConditionalProbability(results: ResultRow[]): {
       (deviationScore * 0.20) + 
       (theoreticalPct * 0.25);
 
-    // 👇 تعديلات الحيوانات (مع ربط الندرة بالغياب)
+    // 👇 تعديلات الحيوانات (بدون غياب - تعتمد على الانحراف عن التوزيع المتوقع)
     if (sym.type === 'animal') {
-      let currentGap = 0;
-      for (let i = results.length - 1; i >= 0; i--) {
-        if (results[i].symbol_id === sym.id) break;
-        currentGap++;
+      const expectedCount = (THEORETICAL_WEIGHTS[sym.id] / 100) * results.length;
+      const actualCountAll = results.filter(r => r.symbol_id === sym.id).length;
+      const deviationRatio = (actualCountAll - expectedCount) / Math.max(expectedCount, 1);
+
+      // إذا ظهر أقل من المتوقع (انحراف سالب)، نعطيه دفعة
+      if (deviationRatio < -0.2) {
+        totalScore += 20;
+      } else if (deviationRatio < 0) {
+        totalScore += 10;
       }
-      
-      const indexes: number[] = [];
-      results.forEach((r, i) => { if (r.symbol_id === sym.id) indexes.push(i); });
-      let avgGap = 10;
-      if (indexes.length >= 2) {
-        let sum = 0;
-        for (let i = 1; i < indexes.length; i++) sum += indexes[i] - indexes[i - 1];
-        avgGap = sum / (indexes.length - 1);
-      }
-      const relativeGap = avgGap > 0 ? currentGap / avgGap : 0;
 
-      // 1. دفعة للغياب
-      if (relativeGap > 1.5) totalScore += 20;
-      else if (relativeGap > 1.0) totalScore += 10;
-
-      // 2. تخفيض التشبع
-      if (relativeGap < 0.5 && currentGap < 3) totalScore *= 0.7;
-
-      // 3. 👇 مكافأة الندرة (بس إذا غايب)
-      if (relativeGap > 1.0) {
-        if (sym.id === 'rooster') totalScore += 15;
-        else if (sym.id === 'fish') totalScore += 10;
-        else if (sym.id === 'sheep') totalScore += 5;
+      // إذا ظهر أكثر من المتوقع (انحراف موجب)، نخفضه
+      if (deviationRatio > 0.5) {
+        totalScore *= 0.8;
       }
     }
 
-    // 👇 إضافة الزخم الحديث (Momentum)
+    // إضافة الزخم الحديث (Momentum)
     const momentumBonus = 
       (sym.type === 'animal' && momentum.meatMomentum > 30) ? momentum.meatMomentum * 0.3 :
       (sym.type === 'vegetable' && momentum.vegMomentum > 70) ? momentum.vegMomentum * 0.2 : 0;
@@ -634,7 +617,7 @@ function analyzeConditionalProbability(results: ResultRow[]): {
 }
 
 // ==========================================
-// مكون التوقعات (Conditional V8) - مع 3+2 و Momentum و Confidence
+// مكون التوقعات (Conditional V8.1) - 3+2 + Momentum + Confidence
 // ==========================================
 function StatisticalPredictor({ 
   results, 
@@ -674,7 +657,7 @@ function StatisticalPredictor({
     <div className="flex-1 flex flex-col justify-between gap-5">
       <div>
         <div className="flex items-center justify-between mb-4">
-          <span className="text-[10px] text-slate-500 font-mono uppercase">Conditional V8</span>
+          <span className="text-[10px] text-slate-500 font-mono uppercase">Conditional V8.1</span>
           <span className="text-[10px] font-mono text-cyan-400">3+2 Format</span>
         </div>
 
@@ -789,7 +772,7 @@ function StatisticalPredictor({
 }
 
 // ==========================================
-// لوحة الانحراف (Conditional V8)
+// لوحة الانحراف (Conditional V8.1)
 // ==========================================
 function DeviationPanel({ results }: { results: ResultRow[] }) {
   if (results.length < 10) {
