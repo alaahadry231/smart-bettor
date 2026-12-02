@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { 
   RotateCcw, Trash2, Activity, Crown,
-  Target, BarChart3, Upload, Download,
+  Target, BarChart3, Upload,
   ShieldAlert, Database, Cpu, Radio, Gauge, Scale, TrendingUp, Flame, ShieldCheck, Shield
 } from 'lucide-react';
 
@@ -99,6 +99,7 @@ export default function HomePage() {
     if (submitting) return;
     setSubmitting(true);
 
+    // احفظ التوقع من السجل السابق قبل إضافة النتيجة الجديدة.
     const hasEnoughHistory = results.length >= 10;
     const predictionBeforeResult = hasEnoughHistory ? getTopFivePicks(results) : [];
     const wasInPicks = predictionBeforeResult.some(p => p.symbol === symbolId);
@@ -156,23 +157,6 @@ export default function HomePage() {
     finally { setSubmitting(false); }
   }, [submitting, fetchResults]);
 
-  // دالة تصدير CSV
-  const exportCSV = () => {
-    if (results.length === 0) {
-      alert('لا توجد نتائج لتصديرها');
-      return;
-    }
-    const header = 'id,symbol_id,created_at\n';
-    const rows = results.map(r => `${r.id},${r.symbol_id},${r.created_at}`).join('\n');
-    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `smart-bettor-results-${Date.now()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#050508]">
@@ -200,7 +184,7 @@ export default function HomePage() {
             </div>
             <div>
               <h1 className="text-sm font-bold text-white tracking-wide">الراهن الذكي</h1>
-              <p className="text-[9px] text-violet-400/80 font-mono tracking-widest uppercase">Statistical Engine V9.0</p>
+              <p className="text-[9px] text-violet-400/80 font-mono tracking-widest uppercase">Statistical Engine V9.1 EXP</p>
             </div>
           </div>
           
@@ -244,7 +228,7 @@ export default function HomePage() {
                     <Scale className="w-5 h-5 text-amber-400" />
                     <span className="text-sm font-semibold text-white tracking-wide">محرك التوقع الإحصائي</span>
                   </div>
-                  <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">V9.0</span>
+                  <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">V8.2</span>
                 </div>
                 <StatisticalPredictor 
                   results={results} 
@@ -274,16 +258,9 @@ export default function HomePage() {
                   <p className="text-[10px] text-slate-500 mt-1">سجل النتيجة الجديدة لتحديث التحليل الفوري</p>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={handleUndo} disabled={submitting || results.length === 0} className="p-2.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.05] transition-all disabled:opacity-30 text-slate-400 hover:text-white" title="تراجع">
-                    <RotateCcw className="w-5 h-5" />
-                  </button>
-                  <button onClick={handleClearAll} disabled={submitting || results.length === 0} className="p-2.5 rounded-lg bg-rose-500/5 hover:bg-rose-500/10 border border-rose-500/10 transition-all disabled:opacity-30 text-rose-400" title="مسح الكل">
-                    <Trash2 className="w-5 h-5" />
-                  </button>
-                  <button onClick={exportCSV} disabled={results.length === 0} className="p-2.5 rounded-lg bg-emerald-500/5 hover:bg-emerald-500/10 border border-emerald-500/10 transition-all disabled:opacity-30 text-emerald-400" title="تصدير النتائج">
-                    <Download className="w-5 h-5" />
-                  </button>
-                  <label className="p-2.5 rounded-lg bg-cyan-500/5 hover:bg-cyan-500/10 border border-cyan-500/10 transition-all cursor-pointer text-cyan-400" title="استيراد النتائج">
+                  <button onClick={handleUndo} disabled={submitting || results.length === 0} className="p-2.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.05] transition-all disabled:opacity-30 text-slate-400 hover:text-white"><RotateCcw className="w-5 h-5" /></button>
+                  <button onClick={handleClearAll} disabled={submitting || results.length === 0} className="p-2.5 rounded-lg bg-rose-500/5 hover:bg-rose-500/10 border border-rose-500/10 transition-all disabled:opacity-30 text-rose-400"><Trash2 className="w-5 h-5" /></button>
+                  <label className="p-2.5 rounded-lg bg-cyan-500/5 hover:bg-cyan-500/10 border border-cyan-500/10 transition-all cursor-pointer text-cyan-400">
                     <Upload className="w-5 h-5" />
                     <input type="file" accept=".csv" className="hidden" onChange={async (e) => {
                       const file = e.target.files?.[0];
@@ -385,7 +362,7 @@ export default function HomePage() {
       <footer className="max-w-[1600px] mx-auto px-4 md:px-8 py-6 border-t border-white/[0.04] mt-6">
         <div className="flex items-center justify-between text-[10px] text-slate-600 font-mono tracking-widest uppercase">
           <span>Smart Bettor Intelligence</span>
-          <span className="flex items-center gap-2"><Cpu className="w-3 h-3" /> Engine V9.0 · Statistical</span>
+          <span className="flex items-center gap-2"><Cpu className="w-3 h-3" /> Engine V8.2 · Full Balance</span>
         </div>
       </footer>
     </main>
@@ -484,7 +461,8 @@ function GapDisplay({ results }: { results: ResultRow[] }) {
 }
 
 // ==========================================
-// المحرك الإحصائي (Statistical V9.0)
+// المحرك الإحصائي (Statistical V9.1 EXP) - Frequency + Recent + Transition
+// قاعدة الاختيار ثابتة: أفضل 3 خضار + أفضل 2 حيوانات
 // ==========================================
 
 interface ConditionalData {
@@ -502,6 +480,10 @@ interface ConditionalData {
 const RECENT_WINDOW = 200;
 const RECENT_WEIGHT = 0.15;
 const BAYES_ALPHA = 1;
+// وزن تجريبي محدود للانتقالات بعد آخر نتيجة. يتقلص تلقائياً عندما تكون
+// العينة التاريخية للانتقال صغيرة، لتجنب تضخيم نتائج قليلة.
+const TRANSITION_WEIGHT = 0.15;
+const TRANSITION_SHRINKAGE = 20;
 
 function getRecentMomentum(results: ResultRow[]): { meatMomentum: number; vegMomentum: number } {
   const recent = results.slice(-10);
@@ -514,6 +496,8 @@ function getRecentMomentum(results: ResultRow[]): { meatMomentum: number; vegMom
   };
 }
 
+// الاحتمالات هنا تقديرات تجريبية من السجل، وليست احتمالات مضمونة أو نسب دفع اللعبة.
+// لا نستخدم فجوة الغياب أو الانحراف عن المضاعف كـ"دفعة"؛ فذلك قد يسبب مغالطة المقامر.
 function predictNextProbabilities(results: ResultRow[]): Record<SymbolId, number> {
   const counts = Object.fromEntries(SYMBOLS.map(s => [s.id, 0])) as Record<SymbolId, number>;
   const recentCounts = Object.fromEntries(SYMBOLS.map(s => [s.id, 0])) as Record<SymbolId, number>;
@@ -528,21 +512,70 @@ function predictNextProbabilities(results: ResultRow[]): Record<SymbolId, number
 
   const globalDenominator = results.length + BAYES_ALPHA * SYMBOLS.length;
   const recentDenominator = recent.length + BAYES_ALPHA * SYMBOLS.length;
-  const probabilities = {} as Record<SymbolId, number>;
+  const baseProbabilities = {} as Record<SymbolId, number>;
 
   SYMBOLS.forEach(symbol => {
     const globalRate = (counts[symbol.id] + BAYES_ALPHA) / globalDenominator;
     const recentRate = (recentCounts[symbol.id] + BAYES_ALPHA) / recentDenominator;
-    probabilities[symbol.id] = results.length === 0
+    baseProbabilities[symbol.id] = results.length === 0
       ? 1 / SYMBOLS.length
-      : ((1 - RECENT_WEIGHT) * globalRate + RECENT_WEIGHT * recentRate) * 100;
+      : (1 - RECENT_WEIGHT) * globalRate + RECENT_WEIGHT * recentRate;
   });
 
+  // توزيع الانتقال: ما الذي ظهر تاريخياً بعد آخر عنصر مسجل؟
+  const transitionCounts = Object.fromEntries(SYMBOLS.map(s => [s.id, 0])) as Record<SymbolId, number>;
+  const recentTransitionCounts = Object.fromEntries(SYMBOLS.map(s => [s.id, 0])) as Record<SymbolId, number>;
+  let transitionTotal = 0;
+  let recentTransitionTotal = 0;
+  const lastSymbol = results.length > 0 ? results[results.length - 1].symbol_id : null;
+  const recentStart = Math.max(0, results.length - RECENT_WINDOW - 1);
+
+  if (lastSymbol) {
+    for (let i = 0; i < results.length - 1; i++) {
+      if (results[i].symbol_id !== lastSymbol) continue;
+      const nextSymbol = results[i + 1].symbol_id;
+      if (nextSymbol in transitionCounts) {
+        transitionCounts[nextSymbol] += 1;
+        transitionTotal += 1;
+        if (i >= recentStart) {
+          recentTransitionCounts[nextSymbol] += 1;
+          recentTransitionTotal += 1;
+        }
+      }
+    }
+  }
+
+  const transitionProbabilities = {} as Record<SymbolId, number>;
+  SYMBOLS.forEach(symbol => {
+    const fullRate = (transitionCounts[symbol.id] + BAYES_ALPHA) /
+      (transitionTotal + BAYES_ALPHA * SYMBOLS.length);
+    const recentRate = (recentTransitionCounts[symbol.id] + BAYES_ALPHA) /
+      (recentTransitionTotal + BAYES_ALPHA * SYMBOLS.length);
+    transitionProbabilities[symbol.id] = recentTransitionTotal >= 5
+      ? 0.7 * fullRate + 0.3 * recentRate
+      : fullRate;
+  });
+
+  // تقليل وزن الانتقالات إذا كان عدد الحالات المطابقة قليلاً.
+  const reliability = transitionTotal / (transitionTotal + TRANSITION_SHRINKAGE);
+  const effectiveTransitionWeight = lastSymbol
+    ? TRANSITION_WEIGHT * reliability
+    : 0;
+  const probabilities = {} as Record<SymbolId, number>;
+
+  SYMBOLS.forEach(symbol => {
+    probabilities[symbol.id] =
+      (1 - effectiveTransitionWeight) * baseProbabilities[symbol.id] +
+      effectiveTransitionWeight * transitionProbabilities[symbol.id];
+  });
+
+  // تطبيع نهائي: مجموع احتمالات العناصر الثمانية يساوي 100%.
   const sum = SYMBOLS.reduce((total, symbol) => total + probabilities[symbol.id], 0);
   SYMBOLS.forEach(symbol => { probabilities[symbol.id] = (probabilities[symbol.id] / sum) * 100; });
   return probabilities;
 }
 
+// هذا التصنيف يصف حجم السجل فقط، وليس ضماناً لدقة التوقع.
 function getConfidenceLevel(results: ResultRow[]): 'high' | 'medium' | 'low' {
   if (results.length >= 1000) return 'high';
   if (results.length >= 300) return 'medium';
@@ -569,6 +602,7 @@ function analyzeConditionalProbability(results: ResultRow[]): {
 
   const deviations: ConditionalData[] = SYMBOLS.map(sym => {
     const actualPct = (counts[sym.id] / results.length) * 100;
+    // مرجع حسابي مشتق من مقلوب المضاعف في الملف الأصلي، وليس توزيعاً مؤكداً للعبة.
     const theoreticalPct = THEORETICAL_WEIGHTS[sym.id];
     const deviation = actualPct - theoreticalPct;
     const deviationScore = Math.max(0, Math.min(100, 50 - deviation * 2));
@@ -608,7 +642,7 @@ function getTopFivePicks(results: ResultRow[]): ConditionalData[] {
 }
 
 // ==========================================
-// مكون التوقعات (Statistical V9.0) - 3+2
+// مكون التوقعات (Statistical V9.1 EXP) - 3+2 + Transition + Confidence
 // ==========================================
 function StatisticalPredictor({ 
   results, 
@@ -648,7 +682,7 @@ function StatisticalPredictor({
     <div className="flex-1 flex flex-col justify-between gap-5">
       <div>
         <div className="flex items-center justify-between mb-4">
-          <span className="text-[10px] text-slate-500 font-mono uppercase">Statistical V9.0</span>
+          <span className="text-[10px] text-slate-500 font-mono uppercase">Statistical V9.1 EXP</span>
           <span className="text-[10px] font-mono text-cyan-400">3 خضار + 2 حيوانات</span>
         </div>
 
@@ -721,9 +755,9 @@ function StatisticalPredictor({
                 i === 0 ? 'bg-violet-500/10 border-violet-500/30' : 
                 'bg-white/[0.02] border-white/5'
               }`}>
-                {p.confidence === 'high' && <div className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full"></div>}
-                {p.confidence === 'medium' && <div className="absolute -top-1 -right-1 w-2 h-2 bg-amber-500 rounded-full"></div>}
-                {p.confidence === 'low' && <div className="absolute -top-1 -right-1 w-2 h-2 bg-slate-500 rounded-full"></div>}
+                {p.confidence === 'high' && <div title="سجل كبير نسبياً، وليس ضماناً لدقة التوقع" className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full"></div>}
+                {p.confidence === 'medium' && <div title="حجم سجل متوسط، وليس ضماناً لدقة التوقع" className="absolute -top-1 -right-1 w-2 h-2 bg-amber-500 rounded-full"></div>}
+                {p.confidence === 'low' && <div title="سجل محدود، الثقة الإحصائية منخفضة" className="absolute -top-1 -right-1 w-2 h-2 bg-slate-500 rounded-full"></div>}
                 <div className="text-2xl mb-1">{sym.emoji}</div>
                 <div className="text-sm font-bold font-mono text-white">{p.totalScore.toFixed(0)}%</div>
                 <div className="text-[9px] text-slate-500">
@@ -762,7 +796,7 @@ function StatisticalPredictor({
 }
 
 // ==========================================
-// لوحة الانحراف (Statistical V9.0)
+// لوحة الانحراف (Statistical V9.1 EXP)
 // ==========================================
 function DeviationPanel({ results }: { results: ResultRow[] }) {
   if (results.length < 10) {
