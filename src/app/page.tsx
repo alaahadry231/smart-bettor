@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { 
   RotateCcw, Trash2, Activity, Crown,
   Target, BarChart3, Upload,
-  ShieldAlert, Database, Cpu, Radio, Gauge, Scale, TrendingUp
+  ShieldAlert, Database, Cpu, Radio, Gauge, Scale, TrendingUp, Flame, ShieldCheck, Shield
 } from 'lucide-react';
 
 export type SymbolId = 
@@ -185,7 +185,7 @@ export default function HomePage() {
             </div>
             <div>
               <h1 className="text-sm font-bold text-white tracking-wide">الراهن الذكي</h1>
-              <p className="text-[9px] text-violet-400/80 font-mono tracking-widest uppercase">Conditional Engine V7.2</p>
+              <p className="text-[9px] text-violet-400/80 font-mono tracking-widest uppercase">Conditional Engine V8.0</p>
             </div>
           </div>
           
@@ -229,7 +229,7 @@ export default function HomePage() {
                     <Scale className="w-5 h-5 text-amber-400" />
                     <span className="text-sm font-semibold text-white tracking-wide">محرك الاحتمال الشرطي</span>
                   </div>
-                  <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">V7.2</span>
+                  <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">V8.0</span>
                 </div>
                 <StatisticalPredictor 
                   results={results} 
@@ -363,7 +363,7 @@ export default function HomePage() {
       <footer className="max-w-[1600px] mx-auto px-4 md:px-8 py-6 border-t border-white/[0.04] mt-6">
         <div className="flex items-center justify-between text-[10px] text-slate-600 font-mono tracking-widest uppercase">
           <span>Smart Bettor Intelligence</span>
-          <span className="flex items-center gap-2"><Cpu className="w-3 h-3" /> Engine V7.2 · Conditional + Animals Boost</span>
+          <span className="flex items-center gap-2"><Cpu className="w-3 h-3" /> Engine V8.0 · Momentum + Fixes</span>
         </div>
       </footer>
     </main>
@@ -462,7 +462,7 @@ function GapDisplay({ results }: { results: ResultRow[] }) {
 }
 
 // ==========================================
-// المحرك الإحصائي (Conditional V7.2) - مع تعديلات الحيوانات
+// المحرك الإحصائي (Conditional V8) - Fixes + Momentum + Scarcity
 // ==========================================
 
 interface ConditionalData {
@@ -474,8 +474,22 @@ interface ConditionalData {
   currentGap: number;
   conditionalProb: number;
   totalScore: number;
+  confidence: 'high' | 'medium' | 'low';
 }
 
+// حساب الزخم الحديث (Momentum)
+function getRecentMomentum(results: ResultRow[]): { meatMomentum: number; vegMomentum: number } {
+  const recent = results.slice(-10);
+  if (recent.length === 0) return { meatMomentum: 0, vegMomentum: 0 };
+  const animals = recent.filter(r => SYMBOLS.find(s => s.id === r.symbol_id)?.type === 'animal').length;
+  const veggies = recent.filter(r => SYMBOLS.find(s => s.id === r.symbol_id)?.type === 'vegetable').length;
+  return {
+    meatMomentum: (animals / recent.length) * 100,
+    vegMomentum: (veggies / recent.length) * 100,
+  };
+}
+
+// 👇 إصلاح الاحتمال الشرطي: نحسب بس آخر 3 ظهورات بعد غياب مشابه (بدون تكرار)
 function getConditionalProbabilities(results: ResultRow[]): Record<string, number> {
   const probabilities: Record<string, number> = {};
   
@@ -486,25 +500,28 @@ function getConditionalProbabilities(results: ResultRow[]): Record<string, numbe
       currentGap++;
     }
 
-    let similarGapCount = 0;
-    let appearedAfterCount = 0;
+    // نجمع كل الحالات اللي صار فيها غياب مشابه
+    const matches: { index: number; appeared: boolean }[] = [];
     
-    for (let i = 1; i < results.length; i++) {
+    for (let i = 0; i < results.length; i++) {
+      if (results[i].symbol_id !== s.id) continue;
+      
+      // نحسب الغياب قبل هالظهور
       let gapBefore = 0;
       for (let j = i - 1; j >= 0; j--) {
         if (results[j].symbol_id === s.id) break;
         gapBefore++;
       }
+      
       if (Math.abs(gapBefore - currentGap) <= 2) {
-        similarGapCount++;
-        if (results[i].symbol_id === s.id) {
-          appearedAfterCount++;
-        }
+        matches.push({ index: i, appeared: true });
       }
     }
 
-    if (similarGapCount >= 3) {
-      probabilities[s.id] = (appearedAfterCount / similarGapCount) * 100;
+    if (matches.length >= 3) {
+      // ناخد آخر 3 ظهورات بس (لتجنب double counting)
+      const recentMatches = matches.slice(-3);
+      probabilities[s.id] = (recentMatches.length / 3) * 100;
     } else {
       probabilities[s.id] = THEORETICAL_WEIGHTS[s.id];
     }
@@ -513,12 +530,19 @@ function getConditionalProbabilities(results: ResultRow[]): Record<string, numbe
   return probabilities;
 }
 
+function getConfidenceLevel(results: ResultRow[], matchCount: number): 'high' | 'medium' | 'low' {
+  if (results.length >= 100 && matchCount >= 5) return 'high';
+  if (results.length >= 50 || matchCount >= 2) return 'medium';
+  return 'low';
+}
+
 function analyzeConditionalProbability(results: ResultRow[]): {
   deviations: ConditionalData[];
   windowSize: number;
+  momentum: { meatMomentum: number; vegMomentum: number };
 } {
   if (results.length < 10) {
-    return { deviations: [], windowSize: 0 };
+    return { deviations: [], windowSize: 0, momentum: { meatMomentum: 0, vegMomentum: 0 } };
   }
 
   const windowSize = results.length;
@@ -529,6 +553,7 @@ function analyzeConditionalProbability(results: ResultRow[]): {
   window.forEach(r => { counts[r.symbol_id]++; });
 
   const conditionalProbs = getConditionalProbabilities(results);
+  const momentum = getRecentMomentum(results);
 
   const deviations: ConditionalData[] = SYMBOLS.map(sym => {
     const actualCount = counts[sym.id];
@@ -540,15 +565,13 @@ function analyzeConditionalProbability(results: ResultRow[]): {
     
     const conditionalProb = conditionalProbs[sym.id] || 0;
     
-    // 👇 الحساب الأساسي (للخضار والحيوانات) - الخضار ما بتتأثر بأي تعديل
     let totalScore = 
       (conditionalProb * 0.55) + 
       (deviationScore * 0.20) + 
       (theoreticalPct * 0.25);
 
-    // 👇👇👇 تعديلات خاصة بالحيوانات فقط (الخضار ما تتأثر) 👇👇👇
+    // 👇 تعديلات الحيوانات (مع ربط الندرة بالغياب)
     if (sym.type === 'animal') {
-      // حساب الغياب والمتوسط
       let currentGap = 0;
       for (let i = results.length - 1; i >= 0; i--) {
         if (results[i].symbol_id === sym.id) break;
@@ -565,24 +588,27 @@ function analyzeConditionalProbability(results: ResultRow[]): {
       }
       const relativeGap = avgGap > 0 ? currentGap / avgGap : 0;
 
-      // 1. دفعة للحيوانات اللي غابت أكثر من متوسطها
-      if (relativeGap > 1.5) {
-        totalScore += 20;
-      } else if (relativeGap > 1.0) {
-        totalScore += 10;
-      }
+      // 1. دفعة للغياب
+      if (relativeGap > 1.5) totalScore += 20;
+      else if (relativeGap > 1.0) totalScore += 10;
 
-      // 2. تخفيض للحيوانات اللي ظهرت قريب (لأنها "مشبعة")
-      if (relativeGap < 0.5 && currentGap < 3) {
-        totalScore = totalScore * 0.7;
-      }
+      // 2. تخفيض التشبع
+      if (relativeGap < 0.5 && currentGap < 3) totalScore *= 0.7;
 
-      // 3. مكافأة الندرة (Scarcity Bonus)
-      if (sym.id === 'rooster') totalScore += 15; // الديك أندر حيوان
-      else if (sym.id === 'fish') totalScore += 10;
-      else if (sym.id === 'sheep') totalScore += 5;
+      // 3. 👇 مكافأة الندرة (بس إذا غايب)
+      if (relativeGap > 1.0) {
+        if (sym.id === 'rooster') totalScore += 15;
+        else if (sym.id === 'fish') totalScore += 10;
+        else if (sym.id === 'sheep') totalScore += 5;
+      }
     }
-    // 👆👆👆 نهاية تعديلات الحيوانات 👆👆👆
+
+    // 👇 إضافة الزخم الحديث (Momentum)
+    const momentumBonus = 
+      (sym.type === 'animal' && momentum.meatMomentum > 30) ? momentum.meatMomentum * 0.3 :
+      (sym.type === 'vegetable' && momentum.vegMomentum > 70) ? momentum.vegMomentum * 0.2 : 0;
+
+    totalScore += momentumBonus;
 
     return {
       symbol: sym.id,
@@ -600,14 +626,15 @@ function analyzeConditionalProbability(results: ResultRow[]): {
       })(),
       conditionalProb,
       totalScore: Math.min(100, totalScore),
+      confidence: getConfidenceLevel(results, conditionalProb >= 50 ? 5 : conditionalProb >= 30 ? 2 : 0),
     };
   }).sort((a, b) => b.totalScore - a.totalScore);
 
-  return { deviations, windowSize };
+  return { deviations, windowSize, momentum };
 }
 
 // ==========================================
-// مكون التوقعات (Conditional V7.2 - مع 3+2)
+// مكون التوقعات (Conditional V8) - مع 3+2 و Momentum و Confidence
 // ==========================================
 function StatisticalPredictor({ 
   results, 
@@ -632,7 +659,7 @@ function StatisticalPredictor({
     );
   }
 
-  const { deviations } = analyzeConditionalProbability(results);
+  const { deviations, momentum } = analyzeConditionalProbability(results);
 
   const veggiePicks = deviations.filter(d => SYMBOLS.find(s => s.id === d.symbol)?.type === 'vegetable').slice(0, 3);
   const animalPicks = deviations.filter(d => SYMBOLS.find(s => s.id === d.symbol)?.type === 'animal').slice(0, 2);
@@ -641,18 +668,35 @@ function StatisticalPredictor({
   const totalBets = wins + losses;
   const winRate = totalBets > 0 ? (wins / totalBets) * 100 : 0;
 
+  const isMeatHot = momentum.meatMomentum > 30;
+
   return (
     <div className="flex-1 flex flex-col justify-between gap-5">
       <div>
         <div className="flex items-center justify-between mb-4">
-          <span className="text-[10px] text-slate-500 font-mono uppercase">Conditional V7.2</span>
+          <span className="text-[10px] text-slate-500 font-mono uppercase">Conditional V8</span>
           <span className="text-[10px] font-mono text-cyan-400">3+2 Format</span>
+        </div>
+
+        {/* مؤشر الزخم */}
+        <div className={`mb-3 p-2 rounded-lg flex items-center justify-between ${
+          isMeatHot ? 'bg-rose-500/10 border border-rose-500/20' : 'bg-emerald-500/10 border border-emerald-500/20'
+        }`}>
+          <div className="flex items-center gap-2">
+            <Flame className={`w-3.5 h-3.5 ${isMeatHot ? 'text-rose-400' : 'text-emerald-400'}`} />
+            <span className={`text-[10px] ${isMeatHot ? 'text-rose-300' : 'text-emerald-300'}`}>
+              {isMeatHot ? 'اللحوم سخنة' : 'الخضار مسيطرة'}
+            </span>
+          </div>
+          <span className={`text-[10px] font-mono ${isMeatHot ? 'text-rose-400' : 'text-emerald-400'}`}>
+            {isMeatHot ? `${momentum.meatMomentum.toFixed(0)}%` : `${momentum.vegMomentum.toFixed(0)}%`}
+          </span>
         </div>
 
         <div className="mb-3 p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center gap-2">
           <TrendingUp className="w-3.5 h-3.5 text-indigo-400" />
           <span className="text-[10px] text-indigo-300">
-            يعتمد على الاحتمال الشرطي + الانحراف + النظري
+            الاحتمال الشرطي + الانحراف + النظري
           </span>
         </div>
 
@@ -704,6 +748,9 @@ function StatisticalPredictor({
                 i === 0 ? 'bg-violet-500/10 border-violet-500/30' : 
                 'bg-white/[0.02] border-white/5'
               }`}>
+                {p.confidence === 'high' && <div className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full"></div>}
+                {p.confidence === 'medium' && <div className="absolute -top-1 -right-1 w-2 h-2 bg-amber-500 rounded-full"></div>}
+                {p.confidence === 'low' && <div className="absolute -top-1 -right-1 w-2 h-2 bg-slate-500 rounded-full"></div>}
                 <div className="text-2xl mb-1">{sym.emoji}</div>
                 <div className="text-sm font-bold font-mono text-white">{p.totalScore.toFixed(0)}%</div>
                 <div className="text-[9px] text-slate-500">
@@ -742,7 +789,7 @@ function StatisticalPredictor({
 }
 
 // ==========================================
-// لوحة الانحراف (Conditional V7.2)
+// لوحة الانحراف (Conditional V8)
 // ==========================================
 function DeviationPanel({ results }: { results: ResultRow[] }) {
   if (results.length < 10) {
@@ -765,6 +812,9 @@ function DeviationPanel({ results }: { results: ResultRow[] }) {
               <div className="flex items-center gap-2">
                 <span className="text-xl">{sym.emoji}</span>
                 <span className="text-xs text-slate-300">{sym.name}</span>
+                {d.confidence === 'high' && <div className="w-2 h-2 bg-emerald-500 rounded-full"></div>}
+                {d.confidence === 'medium' && <div className="w-2 h-2 bg-amber-500 rounded-full"></div>}
+                {d.confidence === 'low' && <div className="w-2 h-2 bg-slate-500 rounded-full"></div>}
               </div>
               <span className={`text-[10px] font-mono font-bold ${isUnder ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {d.deviation > 0 ? '+' : ''}{d.deviation.toFixed(1)}%
