@@ -185,7 +185,7 @@ export default function HomePage() {
             </div>
             <div>
               <h1 className="text-sm font-bold text-white tracking-wide">الراهن الذكي</h1>
-              <p className="text-[9px] text-violet-400/80 font-mono tracking-widest uppercase">Conditional Engine V8.1</p>
+              <p className="text-[9px] text-violet-400/80 font-mono tracking-widest uppercase">Conditional Engine V8.2</p>
             </div>
           </div>
           
@@ -229,7 +229,7 @@ export default function HomePage() {
                     <Scale className="w-5 h-5 text-amber-400" />
                     <span className="text-sm font-semibold text-white tracking-wide">محرك الاحتمال الشرطي</span>
                   </div>
-                  <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">V8.1</span>
+                  <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">V8.2</span>
                 </div>
                 <StatisticalPredictor 
                   results={results} 
@@ -363,7 +363,7 @@ export default function HomePage() {
       <footer className="max-w-[1600px] mx-auto px-4 md:px-8 py-6 border-t border-white/[0.04] mt-6">
         <div className="flex items-center justify-between text-[10px] text-slate-600 font-mono tracking-widest uppercase">
           <span>Smart Bettor Intelligence</span>
-          <span className="flex items-center gap-2"><Cpu className="w-3 h-3" /> Engine V8.1 · Balance</span>
+          <span className="flex items-center gap-2"><Cpu className="w-3 h-3" /> Engine V8.2 · Full Balance</span>
         </div>
       </footer>
     </main>
@@ -462,7 +462,7 @@ function GapDisplay({ results }: { results: ResultRow[] }) {
 }
 
 // ==========================================
-// المحرك الإحصائي (Conditional V8.1) - Balance (No Gap for Animals)
+// المحرك الإحصائي (Conditional V8.2) - Full Balance
 // ==========================================
 
 interface ConditionalData {
@@ -477,7 +477,6 @@ interface ConditionalData {
   confidence: 'high' | 'medium' | 'low';
 }
 
-// حساب الزخم الحديث (Momentum)
 function getRecentMomentum(results: ResultRow[]): { meatMomentum: number; vegMomentum: number } {
   const recent = results.slice(-10);
   if (recent.length === 0) return { meatMomentum: 0, vegMomentum: 0 };
@@ -489,7 +488,6 @@ function getRecentMomentum(results: ResultRow[]): { meatMomentum: number; vegMom
   };
 }
 
-// الاحتمال الشرطي (بدون double counting)
 function getConditionalProbabilities(results: ResultRow[]): Record<string, number> {
   const probabilities: Record<string, number> = {};
   
@@ -573,17 +571,22 @@ function analyzeConditionalProbability(results: ResultRow[]): {
       const actualCountAll = results.filter(r => r.symbol_id === sym.id).length;
       const deviationRatio = (actualCountAll - expectedCount) / Math.max(expectedCount, 1);
 
-      // إذا ظهر أقل من المتوقع (انحراف سالب)، نعطيه دفعة
-      if (deviationRatio < -0.2) {
-        totalScore += 20;
-      } else if (deviationRatio < 0) {
-        totalScore += 10;
-      }
+      if (deviationRatio < -0.2) totalScore += 20;
+      else if (deviationRatio < 0) totalScore += 10;
 
-      // إذا ظهر أكثر من المتوقع (انحراف موجب)، نخفضه
-      if (deviationRatio > 0.5) {
-        totalScore *= 0.8;
-      }
+      if (deviationRatio > 0.5) totalScore *= 0.8;
+    }
+
+    // 👇 تعديلات الخضار (أخف - عشان ما نخرب اللي شغال)
+    if (sym.type === 'vegetable') {
+      const expectedCount = (THEORETICAL_WEIGHTS[sym.id] / 100) * results.length;
+      const actualCountAll = results.filter(r => r.symbol_id === sym.id).length;
+      const deviationRatio = (actualCountAll - expectedCount) / Math.max(expectedCount, 1);
+
+      // دفعة خفيفة إذا ظهر أقل من المتوقع
+      if (deviationRatio < -0.2) totalScore += 10;
+      // تخفيض خفيف إذا ظهر أكثر من المتوقع بكثير
+      if (deviationRatio > 0.5) totalScore *= 0.9;
     }
 
     // إضافة الزخم الحديث (Momentum)
@@ -617,7 +620,7 @@ function analyzeConditionalProbability(results: ResultRow[]): {
 }
 
 // ==========================================
-// مكون التوقعات (Conditional V8.1) - 3+2 + Momentum + Confidence
+// مكون التوقعات (Conditional V8.2) - 3+2 + Momentum + Confidence
 // ==========================================
 function StatisticalPredictor({ 
   results, 
@@ -657,11 +660,10 @@ function StatisticalPredictor({
     <div className="flex-1 flex flex-col justify-between gap-5">
       <div>
         <div className="flex items-center justify-between mb-4">
-          <span className="text-[10px] text-slate-500 font-mono uppercase">Conditional V8.1</span>
+          <span className="text-[10px] text-slate-500 font-mono uppercase">Conditional V8.2</span>
           <span className="text-[10px] font-mono text-cyan-400">3+2 Format</span>
         </div>
 
-        {/* مؤشر الزخم */}
         <div className={`mb-3 p-2 rounded-lg flex items-center justify-between ${
           isMeatHot ? 'bg-rose-500/10 border border-rose-500/20' : 'bg-emerald-500/10 border border-emerald-500/20'
         }`}>
@@ -772,7 +774,7 @@ function StatisticalPredictor({
 }
 
 // ==========================================
-// لوحة الانحراف (Conditional V8.1)
+// لوحة الانحراف (Conditional V8.2)
 // ==========================================
 function DeviationPanel({ results }: { results: ResultRow[] }) {
   if (results.length < 10) {
