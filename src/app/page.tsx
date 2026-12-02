@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { 
   RotateCcw, Trash2, Activity, Crown,
-  Target, BarChart3, Upload,
+  Target, BarChart3, Upload, Download, // 👈 أضفنا Download هنا
   ShieldAlert, Database, Cpu, Radio, Gauge, Scale, TrendingUp, Flame, ShieldCheck, Shield
 } from 'lucide-react';
 
@@ -99,7 +99,6 @@ export default function HomePage() {
     if (submitting) return;
     setSubmitting(true);
 
-    // احفظ التوقع من السجل السابق قبل إضافة النتيجة الجديدة.
     const hasEnoughHistory = results.length >= 10;
     const predictionBeforeResult = hasEnoughHistory ? getTopFivePicks(results) : [];
     const wasInPicks = predictionBeforeResult.some(p => p.symbol === symbolId);
@@ -156,6 +155,23 @@ export default function HomePage() {
     }
     finally { setSubmitting(false); }
   }, [submitting, fetchResults]);
+
+  // 👇 دالة التصدير (جديدة)
+  const exportCSV = () => {
+    if (results.length === 0) {
+      alert('لا توجد نتائج لتصديرها');
+      return;
+    }
+    const header = 'id,symbol_id,created_at\n';
+    const rows = results.map(r => `${r.id},${r.symbol_id},${r.created_at}`).join('\n');
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `smart-bettor-results-${Date.now()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   if (loading) {
     return (
@@ -258,9 +274,17 @@ export default function HomePage() {
                   <p className="text-[10px] text-slate-500 mt-1">سجل النتيجة الجديدة لتحديث التحليل الفوري</p>
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={handleUndo} disabled={submitting || results.length === 0} className="p-2.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.05] transition-all disabled:opacity-30 text-slate-400 hover:text-white"><RotateCcw className="w-5 h-5" /></button>
-                  <button onClick={handleClearAll} disabled={submitting || results.length === 0} className="p-2.5 rounded-lg bg-rose-500/5 hover:bg-rose-500/10 border border-rose-500/10 transition-all disabled:opacity-30 text-rose-400"><Trash2 className="w-5 h-5" /></button>
-                  <label className="p-2.5 rounded-lg bg-cyan-500/5 hover:bg-cyan-500/10 border border-cyan-500/10 transition-all cursor-pointer text-cyan-400">
+                  <button onClick={handleUndo} disabled={submitting || results.length === 0} className="p-2.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.05] transition-all disabled:opacity-30 text-slate-400 hover:text-white" title="تراجع">
+                    <RotateCcw className="w-5 h-5" />
+                  </button>
+                  <button onClick={handleClearAll} disabled={submitting || results.length === 0} className="p-2.5 rounded-lg bg-rose-500/5 hover:bg-rose-500/10 border border-rose-500/10 transition-all disabled:opacity-30 text-rose-400" title="مسح الكل">
+                    <Trash2 className="w-5 h-5" />
+                  </button>
+                  {/* 👇 زر التصدير الجديد */}
+                  <button onClick={exportCSV} disabled={results.length === 0} className="p-2.5 rounded-lg bg-emerald-500/5 hover:bg-emerald-500/10 border border-emerald-500/10 transition-all disabled:opacity-30 text-emerald-400" title="تصدير النتائج">
+                    <Download className="w-5 h-5" />
+                  </button>
+                  <label className="p-2.5 rounded-lg bg-cyan-500/5 hover:bg-cyan-500/10 border border-cyan-500/10 transition-all cursor-pointer text-cyan-400" title="استيراد النتائج">
                     <Upload className="w-5 h-5" />
                     <input type="file" accept=".csv" className="hidden" onChange={async (e) => {
                       const file = e.target.files?.[0];
