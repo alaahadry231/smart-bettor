@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { 
   RotateCcw, Trash2, Activity, Crown,
-  Target, BarChart3, Upload, Download,
+  Target, BarChart3, Upload,
   ShieldAlert, Database, Cpu, Radio, Gauge, Scale, TrendingUp, Flame, ShieldCheck, Shield
 } from 'lucide-react';
 
@@ -99,20 +99,10 @@ export default function HomePage() {
     if (submitting) return;
     setSubmitting(true);
 
-    const { deviations } = analyzeConditionalProbability(results);
-    
-    const veggiePicks = deviations.filter(d => SYMBOLS.find(s => s.id === d.symbol)?.type === 'vegetable').slice(0, 3);
-    const animalPicks = deviations.filter(d => SYMBOLS.find(s => s.id === d.symbol)?.type === 'animal').slice(0, 2);
-    const finalPicks = [...veggiePicks, ...animalPicks];
-    
-    const wasInPicks = finalPicks.some(p => p.symbol === symbolId);
-    if (wasInPicks) {
-      setWins(prev => prev + 1);
-      setLastPickResult('win');
-    } else {
-      setLosses(prev => prev + 1);
-      setLastPickResult('loss');
-    }
+    // احفظ التوقع من السجل السابق قبل إضافة النتيجة الجديدة.
+    const hasEnoughHistory = results.length >= 10;
+    const predictionBeforeResult = hasEnoughHistory ? getTopFivePicks(results) : [];
+    const wasInPicks = predictionBeforeResult.some(p => p.symbol === symbolId);
 
     try {
       const res = await fetch('/api/results', {
@@ -121,6 +111,15 @@ export default function HomePage() {
         body: JSON.stringify({ symbol_id: symbolId }),
       });
       if (!res.ok) throw new Error('POST failed');
+      if (hasEnoughHistory) {
+        if (wasInPicks) {
+          setWins(prev => prev + 1);
+          setLastPickResult('win');
+        } else {
+          setLosses(prev => prev + 1);
+          setLastPickResult('loss');
+        }
+      }
       await fetchResults();
     } catch (e) { 
       console.error(e); 
@@ -158,23 +157,6 @@ export default function HomePage() {
     finally { setSubmitting(false); }
   }, [submitting, fetchResults]);
 
-  // 👇 دالة تصدير CSV
-  const exportCSV = () => {
-    if (results.length === 0) {
-      alert('لا توجد نتائج لتصديرها');
-      return;
-    }
-    const header = 'id,symbol_id,created_at\n';
-    const rows = results.map(r => `${r.id},${r.symbol_id},${r.created_at}`).join('\n');
-    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `smart-bettor-results-${Date.now()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#050508]">
@@ -202,7 +184,7 @@ export default function HomePage() {
             </div>
             <div>
               <h1 className="text-sm font-bold text-white tracking-wide">الراهن الذكي</h1>
-              <p className="text-[9px] text-violet-400/80 font-mono tracking-widest uppercase">Conditional Engine V8.2</p>
+              <p className="text-[9px] text-violet-400/80 font-mono tracking-widest uppercase">Statistical Engine V9.0</p>
             </div>
           </div>
           
@@ -244,7 +226,7 @@ export default function HomePage() {
                 <div className="flex items-center justify-between mb-8">
                   <div className="flex items-center gap-3">
                     <Scale className="w-5 h-5 text-amber-400" />
-                    <span className="text-sm font-semibold text-white tracking-wide">محرك الاحتمال الشرطي</span>
+                    <span className="text-sm font-semibold text-white tracking-wide">محرك التوقع الإحصائي</span>
                   </div>
                   <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">V8.2</span>
                 </div>
@@ -278,13 +260,7 @@ export default function HomePage() {
                 <div className="flex gap-2">
                   <button onClick={handleUndo} disabled={submitting || results.length === 0} className="p-2.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.05] transition-all disabled:opacity-30 text-slate-400 hover:text-white"><RotateCcw className="w-5 h-5" /></button>
                   <button onClick={handleClearAll} disabled={submitting || results.length === 0} className="p-2.5 rounded-lg bg-rose-500/5 hover:bg-rose-500/10 border border-rose-500/10 transition-all disabled:opacity-30 text-rose-400"><Trash2 className="w-5 h-5" /></button>
-                  
-                  {/* 👇 زر تصدير CSV الجديد */}
-                  <button onClick={exportCSV} disabled={results.length === 0} className="p-2.5 rounded-lg bg-emerald-500/5 hover:bg-emerald-500/10 border border-emerald-500/10 transition-all disabled:opacity-30 text-emerald-400" title="تصدير النتائج">
-                    <Download className="w-5 h-5" />
-                  </button>
-
-                  <label className="p-2.5 rounded-lg bg-cyan-500/5 hover:bg-cyan-500/10 border border-cyan-500/10 transition-all cursor-pointer text-cyan-400" title="استيراد النتائج">
+                  <label className="p-2.5 rounded-lg bg-cyan-500/5 hover:bg-cyan-500/10 border border-cyan-500/10 transition-all cursor-pointer text-cyan-400">
                     <Upload className="w-5 h-5" />
                     <input type="file" accept=".csv" className="hidden" onChange={async (e) => {
                       const file = e.target.files?.[0];
@@ -485,7 +461,7 @@ function GapDisplay({ results }: { results: ResultRow[] }) {
 }
 
 // ==========================================
-// المحرك الإحصائي (Conditional V8.2) - Full Balance
+// المحرك الإحصائي (Statistical V9.0) - Full Balance
 // ==========================================
 
 interface ConditionalData {
@@ -500,6 +476,10 @@ interface ConditionalData {
   confidence: 'high' | 'medium' | 'low';
 }
 
+const RECENT_WINDOW = 200;
+const RECENT_WEIGHT = 0.15;
+const BAYES_ALPHA = 1;
+
 function getRecentMomentum(results: ResultRow[]): { meatMomentum: number; vegMomentum: number } {
   const recent = results.slice(-10);
   if (recent.length === 0) return { meatMomentum: 0, vegMomentum: 0 };
@@ -511,46 +491,42 @@ function getRecentMomentum(results: ResultRow[]): { meatMomentum: number; vegMom
   };
 }
 
-function getConditionalProbabilities(results: ResultRow[]): Record<string, number> {
-  const probabilities: Record<string, number> = {};
-  
-  SYMBOLS.forEach(s => {
-    let currentGap = 0;
-    for (let i = results.length - 1; i >= 0; i--) {
-      if (results[i].symbol_id === s.id) break;
-      currentGap++;
-    }
+// الاحتمالات هنا تقديرات تجريبية من السجل، وليست احتمالات مضمونة أو نسب دفع اللعبة.
+// لا نستخدم فجوة الغياب أو الانحراف عن المضاعف كـ"دفعة"؛ فذلك قد يسبب مغالطة المقامر.
+function predictNextProbabilities(results: ResultRow[]): Record<SymbolId, number> {
+  const counts = Object.fromEntries(SYMBOLS.map(s => [s.id, 0])) as Record<SymbolId, number>;
+  const recentCounts = Object.fromEntries(SYMBOLS.map(s => [s.id, 0])) as Record<SymbolId, number>;
+  const recent = results.slice(-RECENT_WINDOW);
 
-    const matches: { index: number; appeared: boolean }[] = [];
-    
-    for (let i = 0; i < results.length; i++) {
-      if (results[i].symbol_id !== s.id) continue;
-      
-      let gapBefore = 0;
-      for (let j = i - 1; j >= 0; j--) {
-        if (results[j].symbol_id === s.id) break;
-        gapBefore++;
-      }
-      
-      if (Math.abs(gapBefore - currentGap) <= 2) {
-        matches.push({ index: i, appeared: true });
-      }
-    }
-
-    if (matches.length >= 3) {
-      const recentMatches = matches.slice(-3);
-      probabilities[s.id] = (recentMatches.length / 3) * 100;
-    } else {
-      probabilities[s.id] = THEORETICAL_WEIGHTS[s.id];
-    }
+  results.forEach(row => {
+    if (row.symbol_id in counts) counts[row.symbol_id] += 1;
+  });
+  recent.forEach(row => {
+    if (row.symbol_id in recentCounts) recentCounts[row.symbol_id] += 1;
   });
 
+  const globalDenominator = results.length + BAYES_ALPHA * SYMBOLS.length;
+  const recentDenominator = recent.length + BAYES_ALPHA * SYMBOLS.length;
+  const probabilities = {} as Record<SymbolId, number>;
+
+  SYMBOLS.forEach(symbol => {
+    const globalRate = (counts[symbol.id] + BAYES_ALPHA) / globalDenominator;
+    const recentRate = (recentCounts[symbol.id] + BAYES_ALPHA) / recentDenominator;
+    probabilities[symbol.id] = results.length === 0
+      ? 1 / SYMBOLS.length
+      : ((1 - RECENT_WEIGHT) * globalRate + RECENT_WEIGHT * recentRate) * 100;
+  });
+
+  // ضبط مجموع النسب إلى 100% لتفادي فروق التقريب.
+  const sum = SYMBOLS.reduce((total, symbol) => total + probabilities[symbol.id], 0);
+  SYMBOLS.forEach(symbol => { probabilities[symbol.id] = (probabilities[symbol.id] / sum) * 100; });
   return probabilities;
 }
 
-function getConfidenceLevel(results: ResultRow[], matchCount: number): 'high' | 'medium' | 'low' {
-  if (results.length >= 100 && matchCount >= 5) return 'high';
-  if (results.length >= 50 || matchCount >= 2) return 'medium';
+// هذا التصنيف يصف حجم السجل فقط، وليس ضماناً لدقة التوقع.
+function getConfidenceLevel(results: ResultRow[]): 'high' | 'medium' | 'low' {
+  if (results.length >= 1000) return 'high';
+  if (results.length >= 300) return 'medium';
   return 'low';
 }
 
@@ -560,62 +536,31 @@ function analyzeConditionalProbability(results: ResultRow[]): {
   momentum: { meatMomentum: number; vegMomentum: number };
 } {
   if (results.length < 10) {
-    return { deviations: [], windowSize: 0, momentum: { meatMomentum: 0, vegMomentum: 0 } };
+    return { deviations: [], windowSize: results.length, momentum: { meatMomentum: 0, vegMomentum: 0 } };
   }
 
-  const windowSize = results.length;
-  const window = results.slice(-windowSize);
+  const counts = Object.fromEntries(SYMBOLS.map(s => [s.id, 0])) as Record<SymbolId, number>;
+  results.forEach(row => {
+    if (row.symbol_id in counts) counts[row.symbol_id] += 1;
+  });
 
-  const counts: Record<string, number> = {};
-  SYMBOLS.forEach(s => { counts[s.id] = 0; });
-  window.forEach(r => { counts[r.symbol_id]++; });
-
-  const conditionalProbs = getConditionalProbabilities(results);
+  const probabilities = predictNextProbabilities(results);
   const momentum = getRecentMomentum(results);
+  const confidence = getConfidenceLevel(results);
 
   const deviations: ConditionalData[] = SYMBOLS.map(sym => {
-    const actualCount = counts[sym.id];
-    const actualPct = (actualCount / windowSize) * 100;
+    const actualPct = (counts[sym.id] / results.length) * 100;
+    // مرجع حسابي مشتق من مقلوب المضاعف في الملف الأصلي، وليس توزيعاً مؤكداً للعبة.
     const theoreticalPct = THEORETICAL_WEIGHTS[sym.id];
     const deviation = actualPct - theoreticalPct;
-    const normalizedDev = -deviation;
-    const deviationScore = Math.max(0, Math.min(100, normalizedDev * 2 + 50));
-    
-    const conditionalProb = conditionalProbs[sym.id] || 0;
-    
-    let totalScore = 
-      (conditionalProb * 0.55) + 
-      (deviationScore * 0.20) + 
-      (theoreticalPct * 0.25);
+    const deviationScore = Math.max(0, Math.min(100, 50 - deviation * 2));
+    const predictedPct = probabilities[sym.id];
 
-    // 👇 تعديلات الحيوانات (بدون غياب)
-    if (sym.type === 'animal') {
-      const expectedCount = (THEORETICAL_WEIGHTS[sym.id] / 100) * results.length;
-      const actualCountAll = results.filter(r => r.symbol_id === sym.id).length;
-      const deviationRatio = (actualCountAll - expectedCount) / Math.max(expectedCount, 1);
-
-      if (deviationRatio < -0.2) totalScore += 20;
-      else if (deviationRatio < 0) totalScore += 10;
-
-      if (deviationRatio > 0.5) totalScore *= 0.8;
+    let currentGap = 0;
+    for (let i = results.length - 1; i >= 0; i--) {
+      if (results[i].symbol_id === sym.id) break;
+      currentGap += 1;
     }
-
-    // 👇 تعديلات الخضار (أخف)
-    if (sym.type === 'vegetable') {
-      const expectedCount = (THEORETICAL_WEIGHTS[sym.id] / 100) * results.length;
-      const actualCountAll = results.filter(r => r.symbol_id === sym.id).length;
-      const deviationRatio = (actualCountAll - expectedCount) / Math.max(expectedCount, 1);
-
-      if (deviationRatio < -0.2) totalScore += 10;
-      if (deviationRatio > 0.5) totalScore *= 0.9;
-    }
-
-    // إضافة الزخم الحديث (Momentum)
-    const momentumBonus = 
-      (sym.type === 'animal' && momentum.meatMomentum > 30) ? momentum.meatMomentum * 0.3 :
-      (sym.type === 'vegetable' && momentum.vegMomentum > 70) ? momentum.vegMomentum * 0.2 : 0;
-
-    totalScore += momentumBonus;
 
     return {
       symbol: sym.id,
@@ -623,25 +568,29 @@ function analyzeConditionalProbability(results: ResultRow[]): {
       theoreticalPct,
       deviation,
       deviationScore,
-      currentGap: (() => {
-        let gap = 0;
-        for (let i = results.length - 1; i >= 0; i--) {
-          if (results[i].symbol_id === sym.id) break;
-          gap++;
-        }
-        return gap;
-      })(),
-      conditionalProb,
-      totalScore: Math.min(100, totalScore),
-      confidence: getConfidenceLevel(results, conditionalProb >= 50 ? 5 : conditionalProb >= 30 ? 2 : 0),
+      currentGap,
+      conditionalProb: predictedPct,
+      totalScore: predictedPct,
+      confidence,
     };
   }).sort((a, b) => b.totalScore - a.totalScore);
 
-  return { deviations, windowSize, momentum };
+  return { deviations, windowSize: results.length, momentum };
+}
+
+function getTopFivePicks(results: ResultRow[]): ConditionalData[] {
+  const { deviations } = analyzeConditionalProbability(results);
+  const veggiePicks = deviations
+    .filter(d => SYMBOLS.find(s => s.id === d.symbol)?.type === 'vegetable')
+    .slice(0, 3);
+  const animalPicks = deviations
+    .filter(d => SYMBOLS.find(s => s.id === d.symbol)?.type === 'animal')
+    .slice(0, 2);
+  return [...veggiePicks, ...animalPicks].sort((a, b) => b.totalScore - a.totalScore);
 }
 
 // ==========================================
-// مكون التوقعات (Conditional V8.2)
+// مكون التوقعات (Statistical V9.0) - 3+2 + Momentum + Confidence
 // ==========================================
 function StatisticalPredictor({ 
   results, 
@@ -681,8 +630,8 @@ function StatisticalPredictor({
     <div className="flex-1 flex flex-col justify-between gap-5">
       <div>
         <div className="flex items-center justify-between mb-4">
-          <span className="text-[10px] text-slate-500 font-mono uppercase">Conditional V8.2</span>
-          <span className="text-[10px] font-mono text-cyan-400">3+2 Format</span>
+          <span className="text-[10px] text-slate-500 font-mono uppercase">Statistical V9.0</span>
+          <span className="text-[10px] font-mono text-cyan-400">3 خضار + 2 حيوانات</span>
         </div>
 
         <div className={`mb-3 p-2 rounded-lg flex items-center justify-between ${
@@ -691,7 +640,7 @@ function StatisticalPredictor({
           <div className="flex items-center gap-2">
             <Flame className={`w-3.5 h-3.5 ${isMeatHot ? 'text-rose-400' : 'text-emerald-400'}`} />
             <span className={`text-[10px] ${isMeatHot ? 'text-rose-300' : 'text-emerald-300'}`}>
-              {isMeatHot ? 'اللحوم سخنة' : 'الخضار مسيطرة'}
+              {isMeatHot ? 'ظهور الحيوانات مؤخراً' : 'ظهور الخضار مؤخراً'}
             </span>
           </div>
           <span className={`text-[10px] font-mono ${isMeatHot ? 'text-rose-400' : 'text-emerald-400'}`}>
@@ -702,7 +651,7 @@ function StatisticalPredictor({
         <div className="mb-3 p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center gap-2">
           <TrendingUp className="w-3.5 h-3.5 text-indigo-400" />
           <span className="text-[10px] text-indigo-300">
-            الاحتمال الشرطي + الانحراف + النظري
+            تقدير مبني على التكرار العام والحديث
           </span>
         </div>
 
@@ -754,9 +703,9 @@ function StatisticalPredictor({
                 i === 0 ? 'bg-violet-500/10 border-violet-500/30' : 
                 'bg-white/[0.02] border-white/5'
               }`}>
-                {p.confidence === 'high' && <div className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full"></div>}
-                {p.confidence === 'medium' && <div className="absolute -top-1 -right-1 w-2 h-2 bg-amber-500 rounded-full"></div>}
-                {p.confidence === 'low' && <div className="absolute -top-1 -right-1 w-2 h-2 bg-slate-500 rounded-full"></div>}
+                {p.confidence === 'high' && <div title="سجل كبير نسبياً، وليس ضماناً لدقة التوقع" className="absolute -top-1 -right-1 w-2 h-2 bg-emerald-500 rounded-full"></div>}
+                {p.confidence === 'medium' && <div title="حجم سجل متوسط، وليس ضماناً لدقة التوقع" className="absolute -top-1 -right-1 w-2 h-2 bg-amber-500 rounded-full"></div>}
+                {p.confidence === 'low' && <div title="سجل محدود، الثقة الإحصائية منخفضة" className="absolute -top-1 -right-1 w-2 h-2 bg-slate-500 rounded-full"></div>}
                 <div className="text-2xl mb-1">{sym.emoji}</div>
                 <div className="text-sm font-bold font-mono text-white">{p.totalScore.toFixed(0)}%</div>
                 <div className="text-[9px] text-slate-500">
@@ -795,7 +744,7 @@ function StatisticalPredictor({
 }
 
 // ==========================================
-// لوحة الانحراف (Conditional V8.2)
+// لوحة الانحراف (Statistical V9.0)
 // ==========================================
 function DeviationPanel({ results }: { results: ResultRow[] }) {
   if (results.length < 10) {
@@ -833,7 +782,7 @@ function DeviationPanel({ results }: { results: ResultRow[] }) {
                 <span className="text-slate-300">{d.actualPct.toFixed(1)}%</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">نظري</span>
+                <span className="text-slate-500">مرجع المضاعف</span>
                 <span className="text-slate-300">{d.theoreticalPct.toFixed(1)}%</span>
               </div>
               <div className="flex justify-between">
